@@ -9,7 +9,9 @@ import (
 type Manager struct {
 	quit           bool
 	horizontalAxis float64
+	verticalAxis   float64
 	anyInput       bool
+	endRequested   bool
 }
 
 // NewManager creates a new input manager
@@ -24,7 +26,9 @@ func (m *Manager) Update() {
 		ebiten.IsKeyPressed(ebiten.KeyA),
 		ebiten.IsKeyPressed(ebiten.KeyD),
 	)
+	m.updateVertical(ebiten.IsKeyPressed(ebiten.KeyW), ebiten.IsKeyPressed(ebiten.KeyS))
 	m.updateAnyInput(anyInputPressed())
+	m.updateEndRequested(inpututil.IsKeyJustPressed(ebiten.KeySpace))
 }
 
 // anyInputPressed reports whether any keyboard key or mouse button is currently pressed.
@@ -56,6 +60,11 @@ func (m *Manager) updateAnyInput(pressed bool) {
 	m.anyInput = pressed
 }
 
+// updateEndRequested records whether the end-game key was pressed this frame.
+func (m *Manager) updateEndRequested(pressed bool) {
+	m.endRequested = pressed
+}
+
 // GetQuit checks if quit signal was received
 func (m *Manager) GetQuit() bool {
 	return m.quit
@@ -66,6 +75,11 @@ func (m *Manager) GetAnyInput() bool {
 	return m.anyInput
 }
 
+// GetEndRequested reports whether the Space key was just pressed on the last update.
+func (m *Manager) GetEndRequested() bool {
+	return m.endRequested
+}
+
 // GetHorizontalAxis returns -1 for left, 1 for right, and 0 when idle.
 func (m *Manager) GetHorizontalAxis() float64 {
 	return m.horizontalAxis
@@ -74,4 +88,20 @@ func (m *Manager) GetHorizontalAxis() float64 {
 // SetQuit sets the quit flag
 func (m *Manager) SetQuit(quit bool) {
 	m.quit = quit
+}
+
+// updateVertical records the vertical axis: -1 for up (W), 1 for down (S).
+func (m *Manager) updateVertical(up, down bool) {
+	m.verticalAxis = 0
+	if up {
+		m.verticalAxis--
+	}
+	if down {
+		m.verticalAxis++
+	}
+}
+
+// GetVerticalAxis returns -1 for up, 1 for down, and 0 when idle.
+func (m *Manager) GetVerticalAxis() float64 {
+	return m.verticalAxis
 }

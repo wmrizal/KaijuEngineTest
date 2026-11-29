@@ -7,10 +7,10 @@ A lightweight 2D game engine in Go with **real graphics rendering** via Ebiten.
 ## 🎮 What You Get
 
 When you run the demo, you'll see:
-- **Animated bouncing circles** in blue/purple
+- **An isometric wooden floor** of empty plank tiles
+- **A humanoid player character** that animates while walking
 - **FPS counter** showing real-time performance
 - **Smooth 60 FPS rendering**
-- **Colorful shapes** (squares, circles) in real-time
 
 ## ⚡ 2-Minute Setup
 
@@ -25,7 +25,7 @@ go build -o KaijuEngine.exe
 .\KaijuEngine.exe
 ```
 
-**A window opens with animated graphics!** Press ESC or close the window to exit.
+**A window opens with the isometric wooden floor and your humanoid character!** Use `WASD` to move and press ESC or close the window to exit.
 
 ## 📋 What's Inside
 
@@ -38,6 +38,9 @@ go build -o KaijuEngine.exe
 
 ## 🎨 Rendering Features
 
+✅ Isometric diamond-tile projection  
+✅ Wooden floor rendering with plank seams  
+✅ Humanoid character with animated limbs  
 ✅ Vector drawing (circles, rectangles)  
 ✅ Color support (RGBA)  
 ✅ FPS counter  
@@ -65,6 +68,15 @@ entity := &game.Entity{
 gameEngine.GetGameState().AddEntity(entity)
 ```
 
+### Draw an Isometric Floor and Character
+```go
+// In rendering/isometric.go:
+iso := rendering.NewIsometric(tileWidth, tileHeight, originX, originY)
+iso.DrawWoodenFloor(screen, floorSize)
+px, py := iso.ToScreen(player.X, player.Y)
+iso.DrawHumanoid(screen, px, py, walkPhase)
+```
+
 ### Draw Shapes
 ```go
 // In rendering/renderer.go Draw() method:
@@ -76,8 +88,8 @@ renderer.DrawFilledRect(screen, 50, 50, 100, 100, color.RGBA{0, 255, 0, 255})
 
 ### Step 1: Add Input
 ```go
-if inputMgr.IsKeyPressed(ebiten.KeyArrowLeft) {
-    player.VelX = -300
+if inputMgr.IsKeyPressed(ebiten.KeyW) {
+    player.VelY = -300
 }
 ```
 
@@ -93,7 +105,7 @@ func CheckCollision(e1, e2 *game.Entity) bool {
 
 ### Step 3: Create Your Game
 Modify `main.go` to add:
-- Player entity with keyboard controls
+- Props and obstacles on the isometric floor
 - Enemy entities with AI
 - Game logic and win/lose conditions
 
@@ -105,10 +117,10 @@ Modify `main.go` to add:
 
 ## 🎮 Project Ideas
 
-1. **Pong** - 2 paddles, 1 ball (easiest)
-2. **Breakout** - Paddle, blocks, ball (medium)
-3. **Space Shooter** - Player ship, enemies, bullets (medium)
-4. **Platformer** - Player, platforms, gravity (harder)
+1. **Isometric room decorator** - place props on the wooden floor (easiest)
+2. **Top-down isometric adventure** - humanoid exploring rooms (medium)
+3. **Isometric puzzle game** - tile-based movement puzzles (medium)
+4. **Isometric RPG** - player, NPCs, inventory (harder)
 
 ## 💡 Tips
 
@@ -121,8 +133,8 @@ Modify `main.go` to add:
 
 You know it's working when:
 1. ✅ Executable builds without errors
-2. ✅ Window appears with blue background
-3. ✅ Colored circles animate smoothly
+2. ✅ Window appears with the isometric wooden floor
+3. ✅ Humanoid character animates while walking with WASD
 4. ✅ FPS counter displays in top-left
 5. ✅ Window closes when you press ESC
 

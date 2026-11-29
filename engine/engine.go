@@ -7,8 +7,15 @@ import (
 	"kaijuengine/input"
 	"kaijuengine/rendering"
 	"kaijuengine/sound"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+)
+
+const (
+	tileWidth  = 64.0
+	tileHeight = 32.0
+	floorSize  = 12 // floor is floorSize x floorSize tiles
 )
 
 // Engine represents the core game engine
@@ -18,6 +25,7 @@ type Engine struct {
 	height          int
 	running         bool
 	started         bool
+	ended           bool
 	deltaTime       float64
 	targetFPS       int
 	renderer        *rendering.Renderer
@@ -26,6 +34,8 @@ type Engine struct {
 	player          *game.Entity
 	movementSound   *sound.Movement
 	backgroundMusic *sound.Background
+	iso             *rendering.Isometric
+	walkPhase       float64
 }
 
 // NewEngine creates a new game engine instance
@@ -41,12 +51,13 @@ func NewEngine(title string, width, height int) *Engine {
 		gameState:     game.NewGameState(),
 		movementSound: sound.NewMovement(),
 	}
+	e.iso = rendering.NewIsometric(tileWidth, tileHeight, float64(width)/2, 110)
 	e.player = &game.Entity{
 		ID:     1,
-		X:      float64(width/2 - 25),
-		Y:      float64(height/2 - 25),
-		Width:  50,
-		Height: 50,
+		X:      floorSize / 2,
+		Y:      floorSize / 2,
+		Width:  1,
+		Height: 1,
 		Active: true,
 	}
 	e.gameState.AddEntity(e.player)
@@ -76,8 +87,6 @@ func (e *Engine) Run() error {
 }
 
 func (e *Engine) update(deltaTime float64) error {
-	const movementSpeed = 300.0
-
 	e.inputMgr.Update()
 	if e.inputMgr.GetQuit() {
 		return ebiten.Termination
@@ -90,22 +99,39 @@ func (e *Engine) update(deltaTime float64) error {
 		return nil
 	}
 
-	e.player.VelX = e.inputMgr.GetHorizontalAxis() * movementSpeed
-	oldX := e.player.X
-	e.Update(deltaTime)
-
-	maxX := float64(e.width) - e.player.Width
-	if e.player.X < 0 {
-		e.player.X = 0
-	} else if e.player.X > maxX {
-		e.player.X = maxX
+	if e.ended {
+		return nil
 	}
 
-	movementDirection := 0.0
-	if e.player.X < oldX {
-		movementDirection = -1
-	} else if e.player.X > oldX {
-		movementDirection = 1
+	if e.inputMgr.GetEndRequested() {
+		e.ended = true
+		return nil
+	}
+
+	const movementSpeed = 4.0 // tiles per second
+
+	// Screen-relative input mapped onto isometric world axes.
+	ix, iy := e.inputMgr.GetHorizontalAxis(), e.inputMgr.GetVerticalAxis()
+	wx, wy := ix+iy, iy-ix
+	if length := math.Hypot(wx, wy); length > 0 {
+		wx, wy = wx/length, wy/length
+	}
+	e.player.VelX = wx * movementSpeed
+	e.player.VelY = wy * movementSpeed
+	e.Update(deltaTime)
+
+	e.player.X = math.Max(0.3, math.Min(floorSize-0.3, e.player.X))
+	e.player.Y = math.Max(0.3, math.Min(floorSize-0.3, e.player.Y))
+
+	if ix != 0 || iy != 0 {
+		e.walkPhase += deltaTime * 12
+	} else {
+		e.walkPhase = 0
+	}
+
+	movementDirection := ix
+	if movementDirection == 0 {
+		movementDirection = iy
 	}
 	if err := e.movementSound.Update(movementDirection); err != nil {
 		return err
@@ -127,24 +153,21 @@ func (e *Engine) draw(screen *ebiten.Image, frameNum int) {
 		return
 	}
 
-	e.renderer.DrawFilledRect(screen, 0, 0, e.width, 50, color.RGBA{30, 30, 60, 255})
-	e.renderer.DrawText(screen, "KaijuEngine Demo - Keyboard Input", 20, 15)
-	e.renderer.DrawText(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), 20, 300)
-
-	y := 100
-	for i := 0; i < 5; i++ {
-		x := 50 + i*150
-		offset := (frameNum + i*20) % 100
-		e.renderer.DrawFilledCircle(screen, float64(x), float64(y+offset), 25, color.RGBA{uint8(50 + i*40), uint8(100 + i*20), 200, 255})
+	if e.ended {
+		e.drawEndScreen(screen)
+		return
 	}
 
-	for _, entity := range e.gameState.GetEntities() {
-		if entity.Active {
-			e.renderer.DrawFilledRect(screen, int(entity.X), int(entity.Y), int(entity.Width), int(entity.Height), color.RGBA{255, 100, 50, 255})
-		}
+	e.iso.DrawWoodenFloor(screen, floorSize)
+	px, py := e.iso.ToScreen(e.player.X, e.player.Y)
+	phase := -1.0
+	if e.walkPhase > 0 {
+		phase = e.walkPhase
 	}
+	e.iso.DrawHumanoid(screen, px, py, phase)
 
-	e.renderer.DrawText(screen, "A/D: move left/right    ESC: exit", 20, e.height-30)
+	e.renderer.DrawText(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), 10, 10)
+	e.renderer.DrawText(screen, "WASD: move    SPACE: end    ESC: exit", 20, e.height-30)
 }
 
 // drawStartScreen renders the title screen shown until the player provides input.
@@ -154,6 +177,17 @@ func (e *Engine) drawStartScreen(screen *ebiten.Image) {
 	e.renderer.DrawText(screen, title, titleX, e.height/2-20)
 
 	prompt := "Press any key to start"
+	promptX := e.width/2 - len(prompt)*3
+	e.renderer.DrawText(screen, prompt, promptX, e.height/2)
+}
+
+// drawEndScreen renders the game-over screen shown after the player ends the game.
+func (e *Engine) drawEndScreen(screen *ebiten.Image) {
+	title := "Game Over"
+	titleX := e.width/2 - len(title)*3
+	e.renderer.DrawText(screen, title, titleX, e.height/2-20)
+
+	prompt := "Thanks for playing!"
 	promptX := e.width/2 - len(prompt)*3
 	e.renderer.DrawText(screen, prompt, promptX, e.height/2)
 }

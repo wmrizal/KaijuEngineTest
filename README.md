@@ -15,20 +15,22 @@ go build -o KaijuEngine.exe
 ```
 
 A window will appear showing:
-- **Animated bouncing circles** in various colors
-- **A/D keyboard movement** for the player square
+- **An isometric wooden floor** made of empty plank tiles
+- **A humanoid player character** with animated walking limbs
+- **WASD keyboard movement** across the isometric floor
 - **ESC keyboard exit**
 - **FPS counter** in the top-left
-- **Colored shapes** rendering in real-time
-- **Blue background** with interactive demo
+- **Movement audio** reacting to player direction
 
 ## Features
 
 ✅ **Graphics Rendering** - Ebiten 2D graphics with shapes and colors  
+✅ **Isometric Map** - Diamond-tiled wooden floor rendered in isometric projection  
+✅ **Humanoid Character** - Simple animated player figure with walking limbs  
 ✅ **Game Loop** - 60 FPS target with delta time calculation  
 ✅ **Entity System** - Basic entity management  
 ✅ **Input Handling** - Window close and input management  
-✅ **Movement Audio** - Procedural tones play while moving left or right  
+✅ **Movement Audio** - Procedural tones play while moving  
 ✅ **Background Music** - Loops an embedded tune authored with Strudel
 ✅ **Cross-Platform** - Builds on Windows, Linux, macOS  
 
@@ -43,7 +45,8 @@ KaijuEngine/
 ├── game/                # Game entities & state
 │   └── state.go
 ├── rendering/           # Graphics with Ebiten
-│   └── renderer.go
+│   ├── renderer.go
+│   └── isometric.go     # Isometric floor & humanoid drawing
 └── input/               # Input management
     └── manager.go
 └── sound/               # Movement tones and background music
@@ -64,17 +67,20 @@ a dependency-free Go synthesis alternative for comparison.
 
 ## Controls
 
+- `W`: move up (screen-relative, toward the top of the isometric floor)
 - `A`: move left
+- `S`: move down (screen-relative, toward the bottom of the isometric floor)
 - `D`: move right
+- `SPACE`: end the demo
 - `ESC`: exit the demo
 
 ## Next Steps
 
 1. Add mouse and gamepad input
-2. Create more game entities (players, enemies)
+2. Add props and obstacles to the isometric floor
 3. Implement collision detection
-4. Add sprite rendering
-5. Create a simple game (Pong, Breakout)
+4. Replace the primitive-shape humanoid with sprite rendering
+5. Create a simple game built on the isometric map
 
 ## Documentation
 
