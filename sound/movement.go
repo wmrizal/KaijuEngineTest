@@ -1,43 +1,39 @@
 package sound
 
 import (
-	"encoding/binary"
 	"fmt"
-	"math"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
 )
 
+// Surface is the type of ground the entity walks on.
+type Surface int
+
 const (
-	sampleRate    = 44100
-	toneDuration  = 0.18
-	toneAmplitude = 0.12
+	SurfaceWood Surface = iota
+	SurfaceGrass
 )
 
-// Movement plays a repeating tone while an entity moves.
+// Movement plays a repeating footstep sound while an entity moves.
 type Movement struct {
-	left   *audio.Player
-	right  *audio.Player
-	active *audio.Player
+	players map[Surface]*audio.Player
+	active  *audio.Player
 }
 
-// NewMovement creates the left and right movement sounds.
+// NewMovement creates the footstep sounds for each surface.
 func NewMovement() *Movement {
 	context := sharedAudioContext()
-	return &Movement{
-		left:  context.NewPlayerFromBytes(createTone(330)),
-		right: context.NewPlayerFromBytes(createTone(440)),
-	}
+	return &Movement{players: map[Surface]*audio.Player{
+		SurfaceWood:  context.NewPlayerFromBytes(createWoodKnock()),
+		SurfaceGrass: context.NewPlayerFromBytes(createGrassRustle()),
+	}}
 }
 
-// Update starts, stops, or changes the movement sound for the current direction.
-func (m *Movement) Update(direction float64) error {
+// Update starts, stops, or changes the footstep sound for the current surface.
+func (m *Movement) Update(moving bool, surface Surface) error {
 	var next *audio.Player
-	switch {
-	case direction < 0:
-		next = m.left
-	case direction > 0:
-		next = m.right
+	if moving {
+		next = m.players[surface]
 	}
 
 	if next != m.active {
@@ -45,13 +41,7 @@ func (m *Movement) Update(direction float64) error {
 			m.active.Pause()
 		}
 		m.active = next
-		if m.active != nil {
-			if err := m.active.Rewind(); err != nil {
-				return fmt.Errorf("rewind movement sound: %w", err)
-			}
-		}
 	}
-
 	if m.active == nil {
 		return nil
 	}
@@ -63,21 +53,4 @@ func (m *Movement) Update(direction float64) error {
 		m.active.Play()
 	}
 	return nil
-}
-
-func createTone(frequency float64) []byte {
-	sampleCount := int(sampleRate * toneDuration)
-	data := make([]byte, sampleCount*4)
-
-	for i := 0; i < sampleCount; i++ {
-		progress := float64(i) / float64(sampleCount)
-		envelope := math.Sin(math.Pi * progress)
-		sample := int16(math.MaxInt16 * toneAmplitude * envelope *
-			math.Sin(2*math.Pi*frequency*float64(i)/sampleRate))
-		offset := i * 4
-		binary.LittleEndian.PutUint16(data[offset:offset+2], uint16(sample))
-		binary.LittleEndian.PutUint16(data[offset+2:offset+4], uint16(sample))
-	}
-
-	return data
 }

@@ -148,11 +148,11 @@ func (e *Engine) update(deltaTime float64) error {
 		e.walkPhase = 0
 	}
 
-	movementDirection := ix
-	if movementDirection == 0 {
-		movementDirection = iy
+	surface := sound.SurfaceWood
+	if e.currentMap == mapGrass {
+		surface = sound.SurfaceGrass
 	}
-	if err := e.movementSound.Update(movementDirection); err != nil {
+	if err := e.movementSound.Update(ix != 0 || iy != 0, surface); err != nil {
 		return err
 	}
 
