@@ -19,13 +19,16 @@ import (
 )
 
 const (
-	soundWood   = "footstep_wood.wav"
-	soundGrass  = "footstep_grass.wav"
-	musicLoop   = "music_strudel_loop.wav"
-	stepPeriod  = 0.4 // seconds between footsteps
-	pxToUnit    = 1.0 / 32.0
-	camDistance = 18.0
-	camElevDeg  = 30.0 // 30 degrees gives the 2:1 isometric diamond of the 2D version
+	soundWood        = "footstep_wood.wav"
+	soundGrass       = "footstep_grass.wav"
+	musicLoop        = "music_strudel_loop.wav"
+	stepPeriod       = 0.4 // seconds between footsteps
+	pxToUnit         = 1.0 / 32.0
+	camDistance      = 18.0
+	camElevDeg       = 30.0 // 30 degrees gives the 2:1 isometric diamond of the 2D version
+	dialogueDuration = 4.0
+	bubbleWidth      = 140
+	bubbleHeight     = 32
 )
 
 type screen int
@@ -45,20 +48,23 @@ type GameHost struct {
 	tex            *rendering.Texture
 	cube, sphere   *rendering.Mesh
 
-	player     world.Player
-	screen     screen
-	maps       [2]*engine.Entity
-	playerRoot *engine.Entity
-	model      *engine.Entity
-	legs, arms [2]*engine.Entity
-	stepTimer  float64
+	player        world.Player
+	screen        screen
+	maps          [2]*engine.Entity
+	playerRoot    *engine.Entity
+	model         *engine.Entity
+	legs, arms    [2]*engine.Entity
+	stepTimer     float64
+	dialogueTimer float64
 
-	ui                      *ui.Manager
-	titleLabel, promptLabel *ui.Label
-	hintLabel               *ui.Label
-	uiTitle, uiPrompt       string
-	uiHint                  string
-	uiDirty                 bool
+	ui                           *ui.Manager
+	titleLabel, promptLabel      *ui.Label
+	hintLabel                    *ui.Label
+	dialogueLabel                *ui.Label
+	dialogueBubble, dialogueTail *ui.Panel
+	uiTitle, uiPrompt            string
+	uiHint                       string
+	uiDirty                      bool
 }
 
 func NewGameHost(host *engine.Host) *GameHost {
@@ -104,10 +110,8 @@ func (g *GameHost) MainLoaded(host *engine.Host, _ stages.LoadResult) {
 	g.setScreen(screenStart)
 
 	updateId := host.Updater.AddUpdate(g.update)
-	uiUpdateId := host.UIUpdater.AddUpdate(g.updateUI)
 	g.playerRoot.OnDestroy.Add(func() {
 		host.Updater.RemoveUpdate(&updateId)
-		host.UIUpdater.RemoveUpdate(&uiUpdateId)
 	})
 }
 
@@ -242,6 +246,37 @@ func (g *GameHost) setupUI() {
 	g.hintLabel.SetJustify(rendering.FontJustifyLeft)
 }
 
+func (g *GameHost) setupDialogue() {
+	g.dialogueLabel = g.ui.Add().ToLabel()
+	g.dialogueLabel.Init("")
+	g.dialogueLabel.SetFontSize(18)
+	g.dialogueLabel.SetColor(matrix.ColorWhite())
+	g.dialogueLabel.SetJustify(rendering.FontJustifyCenter)
+	g.dialogueLabel.Base().Layout().SetPositioning(ui.PositioningAbsolute)
+	g.dialogueLabel.SetText("Hello, world!")
+	g.dialogueLabel.SetWidthAutoHeight(bubbleWidth)
+	bubbleColor := rgb(20, 20, 30)
+	g.dialogueLabel.SetBGColor(bubbleColor)
+	g.dialogueLabel.Base().Layout().SetZ(6)
+	g.dialogueBubble = g.ui.Add().ToPanel()
+	g.dialogueBubble.Init(g.tex, ui.ElementTypePanel)
+	g.dialogueBubble.SetBorderRadius(8, 8, 8, 8)
+	g.dialogueBubble.DontFitContent()
+	g.dialogueTail = g.ui.Add().ToPanel()
+	g.dialogueTail.Init(g.tex, ui.ElementTypePanel)
+	g.dialogueTail.DontFitContent()
+	for _, panel := range []*ui.Panel{g.dialogueBubble, g.dialogueTail} {
+		panel.AllowClickThrough()
+		panel.Base().Layout().SetPositioning(ui.PositioningAbsolute)
+		panel.Base().Layout().SetZ(5)
+	}
+	g.dialogueBubble.Base().Layout().Scale(bubbleWidth, bubbleHeight)
+	g.dialogueTail.Base().Layout().Scale(8, 8)
+	// Set colors after layout so the initial layout is not masked by color dirtiness.
+	g.dialogueBubble.SetColor(bubbleColor)
+	g.dialogueTail.SetColor(bubbleColor)
+}
+
 func (g *GameHost) setupAudio() {
 	audio, adb := g.host.Audio(), g.host.AssetDatabase()
 	for _, key := range []string{soundWood, soundGrass} {
@@ -263,6 +298,7 @@ func (g *GameHost) setScreen(s screen) {
 	case screenStart:
 		g.setText("KaijuEngine", "Press any key to start", "")
 	case screenPlaying:
+		g.dialogueTimer = dialogueDuration
 		g.setText("", "", "WASD: move    SPACE: end    ESC: exit")
 	case screenEnd:
 		g.setText("Game Over", "Thanks for playing!", "")
@@ -285,22 +321,47 @@ func (g *GameHost) showMap(m world.MapID) {
 	g.maps[world.MapGrass].SetActive(m == world.MapGrass)
 }
 
-// updateUI runs on the UI updater; labels are only touched from there.
-func (g *GameHost) updateUI(float64) {
-	if !g.uiDirty {
+// updateUI runs after the UI manager has finished updating for the frame.
+func (g *GameHost) updateUI() {
+	if g.uiDirty {
+		g.uiDirty = false
+		w, h := float32(g.host.Window.Width()), float32(g.host.Window.Height())
+		place := func(l *ui.Label, text string, x, y, width, height float32) {
+			l.SetText(text)
+			layout := l.Base().Layout()
+			layout.SetOffset(x, y)
+			layout.Scale(width, height)
+		}
+		place(g.titleLabel, g.uiTitle, 0, h/2-60, w, 40)
+		place(g.promptLabel, g.uiPrompt, 0, h/2, w, 30)
+		place(g.hintLabel, g.uiHint, 20, h-40, w-40, 24)
+	}
+	visible := g.screen == screenPlaying && g.dialogueTimer > 0
+	var projected matrix.Vec3
+	if visible {
+		cam := g.host.PrimaryCamera()
+		projected, visible = matrix.Mat4ToScreenSpace(
+			matrix.NewVec3(matrix.Float(g.player.X), u(52), matrix.Float(g.player.Y)),
+			cam.View(), cam.Projection(), cam.Viewport())
+	}
+	if g.dialogueBubble == nil {
+		if !visible {
+			return
+		}
+		g.setupDialogue()
+	}
+	g.dialogueLabel.Base().SetVisibility(visible)
+	g.dialogueBubble.Base().SetVisibility(visible)
+	g.dialogueTail.Base().SetVisibility(visible)
+	if !visible {
 		return
 	}
-	g.uiDirty = false
-	w, h := float32(g.host.Window.Width()), float32(g.host.Window.Height())
-	place := func(l *ui.Label, text string, x, y, width, height float32) {
-		l.SetText(text)
-		layout := l.Base().Layout()
-		layout.SetOffset(x, y)
-		layout.Scale(width, height)
-	}
-	place(g.titleLabel, g.uiTitle, 0, h/2-60, w, 40)
-	place(g.promptLabel, g.uiPrompt, 0, h/2, w, 30)
-	place(g.hintLabel, g.uiHint, 20, h-40, w-40, 24)
+	x := max(0, min(float32(g.host.Window.Width())-bubbleWidth, float32(projected.X())-bubbleWidth/2))
+	y := float32(projected.Y()) - bubbleHeight - 12
+	g.dialogueBubble.Base().Layout().SetOffset(x, y)
+	labelHeight := g.dialogueLabel.Base().Layout().PixelSize().Y()
+	g.dialogueLabel.Base().Layout().SetOffset(x, y+(bubbleHeight-labelHeight)/2)
+	g.dialogueTail.Base().Layout().SetOffset(float32(projected.X())-4, y+bubbleHeight)
 }
 
 func (g *GameHost) axis(neg, pos hid.KeyboardKey) float64 {
@@ -327,6 +388,7 @@ func (g *GameHost) anyInput() bool {
 }
 
 func (g *GameHost) update(deltaTime float64) {
+	defer g.updateUI()
 	kb := &g.host.Window.Keyboard
 	if kb.KeyDown(hid.KeyboardKeyEscape) {
 		g.host.Close()
@@ -336,6 +398,8 @@ func (g *GameHost) update(deltaTime float64) {
 	case screenStart:
 		if g.anyInput() {
 			g.setScreen(screenPlaying)
+			g.applyPlayer()
+			g.updateCamera()
 		}
 		return
 	case screenEnd:
@@ -345,6 +409,7 @@ func (g *GameHost) update(deltaTime float64) {
 		g.setScreen(screenEnd)
 		return
 	}
+	g.dialogueTimer = math.Max(0, g.dialogueTimer-deltaTime)
 
 	ix := g.axis(hid.KeyboardKeyA, hid.KeyboardKeyD)
 	iy := g.axis(hid.KeyboardKeyW, hid.KeyboardKeyS)
