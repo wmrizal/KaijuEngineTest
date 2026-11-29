@@ -1,0 +1,55 @@
+{
+	"folders": [
+		{
+			"path": ".",
+			"name": "KaijuEngine (Go)"
+		},
+		{
+			"path": "kaiju_project/kaiju",
+			"name": "Kaiju Editor (Go)"
+		},
+		{
+			"path": "kaiju_project/src",
+			"name": "Kaiju Game Source"
+		}
+	],
+	"settings": {
+		"go.lintOnSave": "package",
+		"go.useLanguageServer": true,
+		"editor.formatOnSave": true,
+		"[go]": {
+			"editor.defaultFormatter": "golang.go",
+			"editor.formatOnSave": true,
+			"editor.codeActionsOnSave": {
+				"source.organizeImports": "explicit"
+			}
+		},
+		"go.lintTool": "golangci-lint",
+		"go.lintArgs": [
+			"--fast"
+		]
+	},
+	"launch": {
+		"version": "0.2.0",
+		"configurations": [
+			{
+				"name": "Launch Kaiju Editor",
+				"type": "go",
+				"request": "launch",
+				"mode": "debug",
+				"program": "${workspaceFolder:Kaiju Editor (Go)}",
+				"env": {},
+				"args": []
+			},
+			{
+				"name": "Launch Engine",
+				"type": "go",
+				"request": "launch",
+				"mode": "debug",
+				"program": "${workspaceFolder:KaijuEngine (Go)}",
+				"env": {},
+				"args": []
+			}
+		]
+	}
+}
