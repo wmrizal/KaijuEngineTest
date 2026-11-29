@@ -28,6 +28,7 @@ A window will appear showing:
 ✅ **Game Loop** - 60 FPS target with delta time calculation  
 ✅ **Entity System** - Basic entity management  
 ✅ **Input Handling** - Window close and input management  
+✅ **Movement Audio** - Procedural tones play while moving left or right  
 ✅ **Cross-Platform** - Builds on Windows, Linux, macOS  
 
 ## Project Structure

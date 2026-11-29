@@ -6,35 +6,38 @@ import (
 	"kaijuengine/game"
 	"kaijuengine/input"
 	"kaijuengine/rendering"
+	"kaijuengine/sound"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // Engine represents the core game engine
 type Engine struct {
-	title     string
-	width     int
-	height    int
-	running   bool
-	deltaTime float64
-	targetFPS int
-	renderer  *rendering.Renderer
-	inputMgr  *input.Manager
-	gameState *game.GameState
-	player    *game.Entity
+	title         string
+	width         int
+	height        int
+	running       bool
+	deltaTime     float64
+	targetFPS     int
+	renderer      *rendering.Renderer
+	inputMgr      *input.Manager
+	gameState     *game.GameState
+	player        *game.Entity
+	movementSound *sound.Movement
 }
 
 // NewEngine creates a new game engine instance
 func NewEngine(title string, width, height int) *Engine {
 	e := &Engine{
-		title:     title,
-		width:     width,
-		height:    height,
-		running:   false,
-		targetFPS: 60,
-		renderer:  rendering.NewRenderer(title, width, height),
-		inputMgr:  input.NewManager(),
-		gameState: game.NewGameState(),
+		title:         title,
+		width:         width,
+		height:        height,
+		running:       false,
+		targetFPS:     60,
+		renderer:      rendering.NewRenderer(title, width, height),
+		inputMgr:      input.NewManager(),
+		gameState:     game.NewGameState(),
+		movementSound: sound.NewMovement(),
 	}
 	e.player = &game.Entity{
 		ID:     1,
@@ -72,6 +75,7 @@ func (e *Engine) update(deltaTime float64) error {
 	}
 
 	e.player.VelX = e.inputMgr.GetHorizontalAxis() * movementSpeed
+	oldX := e.player.X
 	e.Update(deltaTime)
 
 	maxX := float64(e.width) - e.player.Width
@@ -79,6 +83,16 @@ func (e *Engine) update(deltaTime float64) error {
 		e.player.X = 0
 	} else if e.player.X > maxX {
 		e.player.X = maxX
+	}
+
+	movementDirection := 0.0
+	if e.player.X < oldX {
+		movementDirection = -1
+	} else if e.player.X > oldX {
+		movementDirection = 1
+	}
+	if err := e.movementSound.Update(movementDirection); err != nil {
+		return err
 	}
 
 	return nil
