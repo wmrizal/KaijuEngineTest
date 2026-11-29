@@ -29,6 +29,7 @@ A window will appear showing:
 ✅ **Entity System** - Basic entity management  
 ✅ **Input Handling** - Window close and input management  
 ✅ **Movement Audio** - Procedural tones play while moving left or right  
+✅ **Background Music** - Loops an embedded tune authored with Strudel
 ✅ **Cross-Platform** - Builds on Windows, Linux, macOS  
 
 ## Project Structure
@@ -45,6 +46,10 @@ KaijuEngine/
 │   └── renderer.go
 └── input/               # Input management
     └── manager.go
+└── sound/               # Movement tones and background music
+    ├── assets/kaiju-strudel-loop.wav
+    ├── background.go
+    └── native_music.go
 ```
 
 ## Dependencies
@@ -52,6 +57,10 @@ KaijuEngine/
 - **Go 1.25+**
 - **Ebiten v2** - 2D graphics and game framework
 - **Vector drawing** - For shapes and primitives
+
+The Strudel JavaScript runtime is used only during authoring. The game embeds the
+exported WAV and uses Ebitengine audio at runtime. `NewNativeBackground` provides
+a dependency-free Go synthesis alternative for comparison.
 
 ## Controls
 

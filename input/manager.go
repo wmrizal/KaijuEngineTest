@@ -1,11 +1,15 @@
 package input
 
-import "github.com/hajimehoshi/ebiten/v2"
+import (
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+)
 
 // Manager manages input events
 type Manager struct {
 	quit           bool
 	horizontalAxis float64
+	anyInput       bool
 }
 
 // NewManager creates a new input manager
@@ -20,6 +24,17 @@ func (m *Manager) Update() {
 		ebiten.IsKeyPressed(ebiten.KeyA),
 		ebiten.IsKeyPressed(ebiten.KeyD),
 	)
+	m.updateAnyInput(anyInputPressed())
+}
+
+// anyInputPressed reports whether any keyboard key or mouse button is currently pressed.
+func anyInputPressed() bool {
+	if len(inpututil.AppendPressedKeys(nil)) > 0 {
+		return true
+	}
+	return ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) ||
+		ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight) ||
+		ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle)
 }
 
 func (m *Manager) update(escape, left, right bool) {
@@ -36,9 +51,19 @@ func (m *Manager) update(escape, left, right bool) {
 	}
 }
 
+// updateAnyInput records whether any input was received this frame.
+func (m *Manager) updateAnyInput(pressed bool) {
+	m.anyInput = pressed
+}
+
 // GetQuit checks if quit signal was received
 func (m *Manager) GetQuit() bool {
 	return m.quit
+}
+
+// GetAnyInput reports whether any keyboard key or mouse button was pressed on the last update.
+func (m *Manager) GetAnyInput() bool {
+	return m.anyInput
 }
 
 // GetHorizontalAxis returns -1 for left, 1 for right, and 0 when idle.

@@ -23,7 +23,7 @@ type Movement struct {
 
 // NewMovement creates the left and right movement sounds.
 func NewMovement() *Movement {
-	context := audio.NewContext(sampleRate)
+	context := sharedAudioContext()
 	return &Movement{
 		left:  context.NewPlayerFromBytes(createTone(330)),
 		right: context.NewPlayerFromBytes(createTone(440)),

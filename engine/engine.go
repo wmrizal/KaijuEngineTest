@@ -13,17 +13,19 @@ import (
 
 // Engine represents the core game engine
 type Engine struct {
-	title         string
-	width         int
-	height        int
-	running       bool
-	deltaTime     float64
-	targetFPS     int
-	renderer      *rendering.Renderer
-	inputMgr      *input.Manager
-	gameState     *game.GameState
-	player        *game.Entity
-	movementSound *sound.Movement
+	title           string
+	width           int
+	height          int
+	running         bool
+	started         bool
+	deltaTime       float64
+	targetFPS       int
+	renderer        *rendering.Renderer
+	inputMgr        *input.Manager
+	gameState       *game.GameState
+	player          *game.Entity
+	movementSound   *sound.Movement
+	backgroundMusic *sound.Background
 }
 
 // NewEngine creates a new game engine instance
@@ -57,6 +59,13 @@ func NewEngine(title string, width, height int) *Engine {
 func (e *Engine) Run() error {
 	fmt.Printf("Starting %s (%dx%d) at %d FPS\n", e.title, e.width, e.height, e.targetFPS)
 
+	backgroundMusic, err := sound.NewBackground()
+	if err != nil {
+		return err
+	}
+	e.backgroundMusic = backgroundMusic
+	e.backgroundMusic.Play()
+
 	e.running = true
 	defer func() {
 		e.running = false
@@ -72,6 +81,13 @@ func (e *Engine) update(deltaTime float64) error {
 	e.inputMgr.Update()
 	if e.inputMgr.GetQuit() {
 		return ebiten.Termination
+	}
+
+	if !e.started {
+		if e.inputMgr.GetAnyInput() {
+			e.started = true
+		}
+		return nil
 	}
 
 	e.player.VelX = e.inputMgr.GetHorizontalAxis() * movementSpeed
@@ -106,6 +122,11 @@ func (e *Engine) Update(deltaTime float64) {
 func (e *Engine) draw(screen *ebiten.Image, frameNum int) {
 	screen.Fill(color.RGBA{10, 10, 20, 255})
 
+	if !e.started {
+		e.drawStartScreen(screen)
+		return
+	}
+
 	e.renderer.DrawFilledRect(screen, 0, 0, e.width, 50, color.RGBA{30, 30, 60, 255})
 	e.renderer.DrawText(screen, "KaijuEngine Demo - Keyboard Input", 20, 15)
 	e.renderer.DrawText(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), 20, 300)
@@ -124,6 +145,17 @@ func (e *Engine) draw(screen *ebiten.Image, frameNum int) {
 	}
 
 	e.renderer.DrawText(screen, "A/D: move left/right    ESC: exit", 20, e.height-30)
+}
+
+// drawStartScreen renders the title screen shown until the player provides input.
+func (e *Engine) drawStartScreen(screen *ebiten.Image) {
+	title := e.title
+	titleX := e.width/2 - len(title)*3
+	e.renderer.DrawText(screen, title, titleX, e.height/2-20)
+
+	prompt := "Press any key to start"
+	promptX := e.width/2 - len(prompt)*3
+	e.renderer.DrawText(screen, prompt, promptX, e.height/2)
 }
 
 // Render renders a frame
