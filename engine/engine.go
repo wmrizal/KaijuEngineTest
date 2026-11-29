@@ -15,7 +15,20 @@ import (
 const (
 	tileWidth  = 64.0
 	tileHeight = 32.0
-	floorSize  = 12 // floor is floorSize x floorSize tiles
+	floorSize  = 12 // wooden floor is floorSize x floorSize tiles
+	grassSize  = 60 // grass field is grassSize x grassSize tiles
+
+	// Doors span doorFrom..doorTo along the map edge they sit on.
+	doorFrom = 5.0
+	doorTo   = 7.0
+)
+
+// mapID identifies a playable map.
+type mapID int
+
+const (
+	mapWood  mapID = iota // starting map, door on the x=floorSize edge
+	mapGrass              // grass map, door on the x=0 edge leading back to the wooden map
 )
 
 // Engine represents the core game engine
@@ -36,6 +49,7 @@ type Engine struct {
 	backgroundMusic *sound.Background
 	iso             *rendering.Isometric
 	walkPhase       float64
+	currentMap      mapID
 }
 
 // NewEngine creates a new game engine instance
@@ -120,8 +134,13 @@ func (e *Engine) update(deltaTime float64) error {
 	e.player.VelY = wy * movementSpeed
 	e.Update(deltaTime)
 
-	e.player.X = math.Max(0.3, math.Min(floorSize-0.3, e.player.X))
-	e.player.Y = math.Max(0.3, math.Min(floorSize-0.3, e.player.Y))
+	limit := float64(floorSize)
+	if e.currentMap == mapGrass {
+		limit = grassSize
+	}
+	e.player.X = math.Max(0.3, math.Min(limit-0.3, e.player.X))
+	e.player.Y = math.Max(0.3, math.Min(limit-0.3, e.player.Y))
+	e.checkDoors()
 
 	if ix != 0 || iy != 0 {
 		e.walkPhase += deltaTime * 12
@@ -138,6 +157,21 @@ func (e *Engine) update(deltaTime float64) error {
 	}
 
 	return nil
+}
+
+// checkDoors moves the player to the connected map when they walk into a door.
+func (e *Engine) checkDoors() {
+	if e.player.Y < doorFrom || e.player.Y > doorTo {
+		return
+	}
+	switch {
+	case e.currentMap == mapWood && e.player.X >= floorSize-0.5:
+		e.currentMap = mapGrass
+		e.player.X = 1.0
+	case e.currentMap == mapGrass && e.player.X <= 0.5:
+		e.currentMap = mapWood
+		e.player.X = floorSize - 1.0
+	}
 }
 
 // Update updates game logic
@@ -158,16 +192,37 @@ func (e *Engine) draw(screen *ebiten.Image, frameNum int) {
 		return
 	}
 
-	e.iso.DrawWoodenFloor(screen, floorSize)
+	e.updateCamera()
+	if e.currentMap == mapGrass {
+		e.iso.DrawGrassFloor(screen, grassSize)
+		e.iso.DrawDoor(screen, true, 0, doorFrom, doorTo)
+	} else {
+		e.iso.DrawWoodenFloor(screen, floorSize)
+	}
 	px, py := e.iso.ToScreen(e.player.X, e.player.Y)
 	phase := -1.0
 	if e.walkPhase > 0 {
 		phase = e.walkPhase
 	}
 	e.iso.DrawHumanoid(screen, px, py, phase)
+	if e.currentMap == mapWood {
+		e.iso.DrawDoor(screen, true, floorSize, doorFrom, doorTo)
+	}
 
 	e.renderer.DrawText(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), 10, 10)
 	e.renderer.DrawText(screen, "WASD: move    SPACE: end    ESC: exit", 20, e.height-30)
+}
+
+// updateCamera centers the view on the player in the open grass field; the wooden room stays fixed.
+func (e *Engine) updateCamera() {
+	if e.currentMap != mapGrass {
+		e.iso.OriginX, e.iso.OriginY = float64(e.width)/2, 110
+		return
+	}
+	e.iso.OriginX, e.iso.OriginY = 0, 0
+	px, py := e.iso.ToScreen(e.player.X, e.player.Y)
+	e.iso.OriginX = float64(e.width)/2 - px
+	e.iso.OriginY = float64(e.height)/2 + 20 - py
 }
 
 // drawStartScreen renders the title screen shown until the player provides input.
