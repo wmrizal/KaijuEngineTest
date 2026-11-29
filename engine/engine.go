@@ -49,6 +49,7 @@ type Engine struct {
 	backgroundMusic *sound.Background
 	iso             *rendering.Isometric
 	walkPhase       float64
+	facing          rendering.Facing
 	currentMap      mapID
 }
 
@@ -142,6 +143,9 @@ func (e *Engine) update(deltaTime float64) error {
 	e.player.Y = math.Max(0.3, math.Min(limit-0.3, e.player.Y))
 	e.checkDoors()
 
+	if f, ok := rendering.FacingFromInput(ix, iy); ok {
+		e.facing = f
+	}
 	if ix != 0 || iy != 0 {
 		e.walkPhase += deltaTime * 12
 	} else {
@@ -204,7 +208,7 @@ func (e *Engine) draw(screen *ebiten.Image, frameNum int) {
 	if e.walkPhase > 0 {
 		phase = e.walkPhase
 	}
-	e.iso.DrawHumanoid(screen, px, py, phase)
+	e.iso.DrawHumanoid(screen, px, py, phase, e.facing)
 	if e.currentMap == mapWood {
 		e.iso.DrawDoor(screen, true, floorSize, doorFrom, doorTo)
 	}

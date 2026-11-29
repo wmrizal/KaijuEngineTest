@@ -2,7 +2,6 @@ package rendering
 
 import (
 	"image/color"
-	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -227,43 +226,4 @@ func (iso *Isometric) strokeBoardEdge(screen *ebiten.Image, size int, edge color
 	for _, l := range [][4]float64{{ox, oy, rx, ry}, {rx, ry, bx, by}, {bx, by, lx, ly}, {lx, ly, ox, oy}} {
 		vector.StrokeLine(screen, float32(l[0]), float32(l[1]), float32(l[2]), float32(l[3]), 2, edge, true)
 	}
-}
-
-// DrawHumanoid draws a simple humanoid figure standing at screen point (x, y) (its feet).
-// walkPhase animates the limbs; pass a negative value when standing still.
-func (iso *Isometric) DrawHumanoid(screen *ebiten.Image, x, y, walkPhase float64) {
-	skin := color.RGBA{238, 190, 150, 255}
-	shirt := color.RGBA{60, 110, 200, 255}
-	pants := color.RGBA{50, 55, 80, 255}
-	hair := color.RGBA{60, 38, 24, 255}
-	boots := color.RGBA{35, 28, 25, 255}
-
-	swing, bob := 0.0, 0.0
-	if walkPhase >= 0 {
-		swing = math.Sin(walkPhase) * 6
-		bob = math.Abs(math.Cos(walkPhase)) * 2
-	}
-
-	// Ground shadow.
-	fillPoly(screen, color.RGBA{0, 0, 0, 70},
-		[2]float64{x - 14, y}, [2]float64{x, y - 6}, [2]float64{x + 14, y}, [2]float64{x, y + 6})
-
-	rect := func(rx, ry, w, h float64, c color.Color) {
-		vector.DrawFilledRect(screen, float32(rx), float32(ry), float32(w), float32(h), c, true)
-	}
-
-	// Legs and boots.
-	rect(x-6, y-16-bob+swing*0.3, 5, 14-swing*0.3, pants)
-	rect(x+1, y-16-bob-swing*0.3, 5, 14+swing*0.3, pants)
-	rect(x-7, y-3-bob+swing*0.3, 6, 3, boots)
-	rect(x+1, y-3-bob-swing*0.3, 6, 3, boots)
-
-	// Arms swing opposite to the legs.
-	rect(x-11, y-32-bob-swing*0.4, 4, 13, skin)
-	rect(x+7, y-32-bob+swing*0.4, 4, 13, skin)
-
-	// Torso, head and hair.
-	rect(x-7, y-34-bob, 14, 19, shirt)
-	vector.DrawFilledCircle(screen, float32(x), float32(y-41-bob), 7, skin, true)
-	rect(x-7, y-49-bob, 14, 5, hair)
 }
