@@ -6,12 +6,15 @@ package world
 import "math"
 
 const (
-	FloorSize     = 12 // wooden floor is FloorSize x FloorSize tiles
-	GrassSize     = 60 // grass field is GrassSize x GrassSize tiles
-	DoorFrom      = 5.0
-	DoorTo        = 7.0
-	MovementSpeed = 4.0 // tiles per second
-	edgeMargin    = 0.3
+	FloorSize         = 12 // wooden floor is FloorSize x FloorSize tiles
+	GrassSize         = 60 // grass field is GrassSize x GrassSize tiles
+	DoorFrom          = 5.0
+	DoorTo            = 7.0
+	MovementSpeed     = 4.0 // tiles per second
+	NPCSpeed          = 1.0 // tiles per second
+	NPCPushSpeed      = 0.75
+	CharacterDistance = 0.7
+	edgeMargin        = 0.3
 )
 
 // MapID identifies a playable map.
@@ -96,14 +99,38 @@ func (p *Player) Limit() float64 {
 // Step advances the player by dt seconds with the given screen-relative input.
 // It reports whether the player passed through a door into another map.
 func (p *Player) Step(ix, iy, dt float64) (mapChanged bool) {
-	wx, wy := ScreenToWorld(ix, iy)
-	p.X += wx * MovementSpeed * dt
-	p.Y += wy * MovementSpeed * dt
+	return p.StepWithNPC(ix, iy, dt, nil)
+}
 
+// StepWithNPC advances the player and allows slowly pushing the wooden-map NPC.
+func (p *Player) StepWithNPC(ix, iy, dt float64, npc *NPC) (mapChanged bool) {
+	wx, wy := ScreenToWorld(ix, iy)
 	limit := p.Limit()
-	p.X = math.Max(edgeMargin, math.Min(limit-edgeMargin, p.X))
-	p.Y = math.Max(edgeMargin, math.Min(limit-edgeMargin, p.Y))
+	dx := math.Max(edgeMargin, math.Min(limit-edgeMargin, p.X+wx*MovementSpeed*dt)) - p.X
+	dy := math.Max(edgeMargin, math.Min(limit-edgeMargin, p.Y+wy*MovementSpeed*dt)) - p.Y
+	if npc != nil && p.Map == MapWood {
+		t := npcCollisionFraction(p.X, p.Y, dx, dy, npc.X, npc.Y)
+		if t < 1 {
+			distance := math.Hypot(dx, dy)
+			pushTime := math.Max(0, dt-distance*t/MovementSpeed)
+			pushDistance := math.Min(distance*(1-t), NPCPushSpeed*pushTime)
+			pushX, pushY := dx/distance*pushDistance, dy/distance*pushDistance
+			playerX, playerY := p.X+dx*t, p.Y+dy*t
+			pushX = math.Max(edgeMargin-math.Min(playerX, npc.X), math.Min(FloorSize-edgeMargin-math.Max(playerX, npc.X), pushX))
+			pushY = math.Max(edgeMargin-math.Min(playerY, npc.Y), math.Min(FloorSize-edgeMargin-math.Max(playerY, npc.Y), pushY))
+			npc.X += pushX
+			npc.Y += pushY
+			dx, dy = dx*t+pushX, dy*t+pushY
+		}
+	}
+	p.X += dx
+	p.Y += dy
+
 	mapChanged = p.checkDoors()
+	if mapChanged && p.Map == MapWood && npc != nil &&
+		math.Hypot(p.X-npc.X, p.Y-npc.Y) < CharacterDistance {
+		*npc = NewNPC()
+	}
 
 	if f, ok := FacingFromInput(ix, iy); ok {
 		p.Facing = f
@@ -115,6 +142,51 @@ func (p *Player) Step(ix, iy, dt float64) (mapChanged bool) {
 		p.WalkPhase = 0
 	}
 	return mapChanged
+}
+
+// NPC remains on the wooden map and follows the player without overlapping.
+type NPC struct {
+	X, Y float64
+	Yaw  float64
+}
+
+func NewNPC() NPC {
+	return NPC{X: 3, Y: 3}
+}
+
+func (n *NPC) Step(p Player, dt float64) {
+	if p.Map != MapWood || dt <= 0 {
+		return
+	}
+	dx, dy := p.X-n.X, p.Y-n.Y
+	distance := math.Hypot(dx, dy)
+	if distance == 0 {
+		return
+	}
+	n.Yaw = math.Atan2(dx, dy) * 180 / math.Pi
+	move := math.Min(NPCSpeed*dt, math.Max(0, distance-CharacterDistance))
+	n.X += dx / distance * move
+	n.Y += dy / distance * move
+}
+
+// npcCollisionFraction sweeps the player against the NPC to prevent tunneling.
+func npcCollisionFraction(x, y, dx, dy, nx, ny float64) float64 {
+	ox, oy := x-nx, y-ny
+	a := dx*dx + dy*dy
+	b := ox*dx + oy*dy
+	c := ox*ox + oy*oy - CharacterDistance*CharacterDistance
+	if a == 0 || b >= 0 {
+		return 1
+	}
+	discriminant := b*b - a*c
+	if discriminant < 0 {
+		return 1
+	}
+	t := (-b - math.Sqrt(discriminant)) / a
+	if t > 1 {
+		return 1
+	}
+	return math.Max(0, t)
 }
 
 func (p *Player) checkDoors() bool {

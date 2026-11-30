@@ -1,8 +1,9 @@
 # KaijuEngine
 
 This repository contains a game project built with Kaiju Engine. The game has
-an isometric wooden room and grass field, an animated character, footsteps,
-background music, and a short dialogue bubble.
+an isometric wooden room and grass field, an animated character, a collidable
+NPC that follows the player and can be pushed slowly in the wooden room,
+footsteps, background music, and a short dialogue bubble.
 
 ## Run
 

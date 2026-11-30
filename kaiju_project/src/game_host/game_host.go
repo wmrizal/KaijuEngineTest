@@ -49,10 +49,13 @@ type GameHost struct {
 	cube, sphere   *rendering.Mesh
 
 	player        world.Player
+	npc           world.NPC
 	screen        screen
 	maps          [2]*engine.Entity
 	playerRoot    *engine.Entity
 	model         *engine.Entity
+	npcRoot       *engine.Entity
+	npcModel      *engine.Entity
 	legs, arms    [2]*engine.Entity
 	stepTimer     float64
 	dialogueTimer float64
@@ -68,7 +71,7 @@ type GameHost struct {
 }
 
 func NewGameHost(host *engine.Host) *GameHost {
-	return &GameHost{host: host, player: world.NewPlayer()}
+	return &GameHost{host: host, player: world.NewPlayer(), npc: world.NewNPC()}
 }
 
 // MainLoaded is called once the (optional) entry stage has been loaded. The
@@ -105,6 +108,7 @@ func (g *GameHost) MainLoaded(host *engine.Host, _ stages.LoadResult) {
 	g.buildWoodMap()
 	g.buildGrassMap()
 	g.buildPlayer()
+	g.buildNPC()
 	g.setupUI()
 	g.setupAudio()
 	g.setScreen(screenStart)
@@ -225,6 +229,28 @@ func (g *GameHost) buildPlayer() {
 	g.box(g.model, matrix.NewVec3(0, u(41), u(-5)), matrix.NewVec3(u(14), u(10), u(3)), hair)
 	g.box(g.model, matrix.NewVec3(u(-3), u(41), u(7)), matrix.NewVec3(u(2), u(2), u(1)), eye)
 	g.box(g.model, matrix.NewVec3(u(3), u(41), u(7)), matrix.NewVec3(u(2), u(2), u(1)), eye)
+}
+
+func (g *GameHost) buildNPC() {
+	g.npcRoot = g.pivot(g.maps[world.MapWood], matrix.Vec3Zero())
+	g.addBox(g.npcRoot, g.cube, g.matTransparent, matrix.NewVec3(0, 0.02, 0),
+		matrix.NewVec3(0.9, 0.01, 0.5), matrix.NewColor(0, 0, 0, 0.3))
+	g.npcModel = g.pivot(g.npcRoot, matrix.Vec3Zero())
+	skin, shirt, pants := rgb(220, 170, 130), rgb(175, 65, 65), rgb(65, 50, 45)
+	for _, side := range []float64{-1, 1} {
+		g.box(g.npcModel, matrix.NewVec3(u(side*3.2), u(9), 0), matrix.NewVec3(u(5), u(14), u(5)), pants)
+		g.box(g.npcModel, matrix.NewVec3(u(side*9), u(25.5), 0), matrix.NewVec3(u(4), u(13), u(4)), skin)
+		g.box(g.npcModel, matrix.NewVec3(u(side*3), u(41), u(7)), matrix.NewVec3(u(2), u(2), u(1)), rgb(25, 20, 20))
+	}
+	g.box(g.npcModel, matrix.NewVec3(0, u(24.5), 0), matrix.NewVec3(u(14), u(19), u(7)), shirt)
+	g.addBox(g.npcModel, g.sphere, g.matBasic, matrix.NewVec3(0, u(41), 0), matrix.NewVec3(u(14), u(14), u(14)), skin)
+	g.box(g.npcModel, matrix.NewVec3(0, u(46.5), 0), matrix.NewVec3(u(15), u(5), u(15)), rgb(35, 30, 25))
+	g.applyNPC()
+}
+
+func (g *GameHost) applyNPC() {
+	g.npcRoot.Transform.SetLocalPosition(matrix.NewVec3(matrix.Float(g.npc.X), 0, matrix.Float(g.npc.Y)))
+	g.npcModel.Transform.SetRotation(matrix.NewVec3(0, matrix.Float(g.npc.Yaw), 0))
 }
 
 func (g *GameHost) setupUI() {
@@ -413,9 +439,11 @@ func (g *GameHost) update(deltaTime float64) {
 
 	ix := g.axis(hid.KeyboardKeyA, hid.KeyboardKeyD)
 	iy := g.axis(hid.KeyboardKeyW, hid.KeyboardKeyS)
-	if g.player.Step(ix, iy, deltaTime) {
+	if g.player.StepWithNPC(ix, iy, deltaTime, &g.npc) {
 		g.showMap(g.player.Map)
 	}
+	g.npc.Step(g.player, deltaTime)
+	g.applyNPC()
 	g.updateFootsteps(deltaTime)
 	g.applyPlayer()
 	g.updateCamera()

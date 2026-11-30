@@ -14,7 +14,8 @@ build prerequisites, see [EDITOR_SETUP.md](../EDITOR_SETUP.md).
 | `database/config/` | Asset configurations |
 
 The game has start, playing, and end screens, two maps, an animated humanoid,
-surface-specific footsteps, and looping music. A short dialogue bubble appears
+a pushable NPC that follows the player in the wooden room, surface-specific
+footsteps, and looping music. A short dialogue bubble appears
 above the player on starting; see [DIALOGUE_DEVELOPMENT.md](../DIALOGUE_DEVELOPMENT.md).
 
 The scene is constructed from meshes and uses a 30-degree isometric camera.
