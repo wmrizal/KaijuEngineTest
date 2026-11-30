@@ -11,7 +11,12 @@ const (
 	DoorFrom          = 5.0
 	DoorTo            = 7.0
 	MovementSpeed     = 4.0 // tiles per second
-	NPCSpeed          = 1.0 // tiles per second
+	RunSpeed          = 7.0 // tiles per second
+	MaxStamina        = 100.0
+	StaminaDrain      = 30.0 // per second while running
+	StaminaRecover    = 8.0  // per second while not running
+	StaminaMinToRun   = 15.0 // required to restart running after exhaustion
+	NPCSpeed          = 1.0  // tiles per second
 	NPCPushSpeed      = 0.75
 	CharacterDistance = 0.7
 	edgeMargin        = 0.3
@@ -82,10 +87,30 @@ type Player struct {
 	Facing    Facing
 	WalkPhase float64
 	Moving    bool
+	Running   bool
+	Stamina   float64
+	exhausted bool
 }
 
 func NewPlayer() Player {
-	return Player{X: FloorSize / 2, Y: FloorSize / 2}
+	return Player{X: FloorSize / 2, Y: FloorSize / 2, Stamina: MaxStamina}
+}
+
+// updateStamina drains stamina while running and slowly recovers it otherwise.
+// After running out, running is locked until StaminaMinToRun is recovered.
+func (p *Player) updateStamina(wantRun, moving bool, dt float64) {
+	if p.exhausted && p.Stamina >= StaminaMinToRun {
+		p.exhausted = false
+	}
+	p.Running = wantRun && moving && !p.exhausted && p.Stamina > 0
+	if p.Running {
+		p.Stamina -= StaminaDrain * dt
+		if p.Stamina <= 0 {
+			p.Stamina, p.exhausted = 0, true
+		}
+	} else {
+		p.Stamina = math.Min(MaxStamina, p.Stamina+StaminaRecover*dt)
+	}
 }
 
 // Limit is the playable extent of the current map.
@@ -104,15 +129,25 @@ func (p *Player) Step(ix, iy, dt float64) (mapChanged bool) {
 
 // StepWithNPC advances the player and allows slowly pushing the wooden-map NPC.
 func (p *Player) StepWithNPC(ix, iy, dt float64, npc *NPC) (mapChanged bool) {
+	return p.StepRun(ix, iy, dt, false, npc)
+}
+
+// StepRun is StepWithNPC with optional running, which consumes stamina.
+func (p *Player) StepRun(ix, iy, dt float64, run bool, npc *NPC) (mapChanged bool) {
+	p.updateStamina(run, ix != 0 || iy != 0, dt)
+	speed := MovementSpeed
+	if p.Running {
+		speed = RunSpeed
+	}
 	wx, wy := ScreenToWorld(ix, iy)
 	limit := p.Limit()
-	dx := math.Max(edgeMargin, math.Min(limit-edgeMargin, p.X+wx*MovementSpeed*dt)) - p.X
-	dy := math.Max(edgeMargin, math.Min(limit-edgeMargin, p.Y+wy*MovementSpeed*dt)) - p.Y
+	dx := math.Max(edgeMargin, math.Min(limit-edgeMargin, p.X+wx*speed*dt)) - p.X
+	dy := math.Max(edgeMargin, math.Min(limit-edgeMargin, p.Y+wy*speed*dt)) - p.Y
 	if npc != nil && p.Map == MapWood {
 		t := npcCollisionFraction(p.X, p.Y, dx, dy, npc.X, npc.Y)
 		if t < 1 {
 			distance := math.Hypot(dx, dy)
-			pushTime := math.Max(0, dt-distance*t/MovementSpeed)
+			pushTime := math.Max(0, dt-distance*t/speed)
 			pushDistance := math.Min(distance*(1-t), NPCPushSpeed*pushTime)
 			pushX, pushY := dx/distance*pushDistance, dy/distance*pushDistance
 			playerX, playerY := p.X+dx*t, p.Y+dy*t
@@ -137,7 +172,7 @@ func (p *Player) StepWithNPC(ix, iy, dt float64, npc *NPC) (mapChanged bool) {
 	}
 	p.Moving = ix != 0 || iy != 0
 	if p.Moving {
-		p.WalkPhase += dt * 12
+		p.WalkPhase += dt * 12 * speed / MovementSpeed
 	} else {
 		p.WalkPhase = 0
 	}

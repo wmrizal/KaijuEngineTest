@@ -47,15 +47,13 @@ func (Game) ContentDatabase() (assets.Database, error) {
 func (Game) Launch(host *engine.Host) {
 	gh := game_host.NewGameHost(host)
 	host.SetGame(gh)
-	// This project builds its scene in code, so a missing entry stage is not
-	// an error: fall through to MainLoaded with an empty result.
 	startStage := engine.LaunchParams.StartStage
 	if startStage == "" {
 		startStage, _ = host.AssetDatabase().ReadText(stages.EntryPointAssetKey)
 	}
 	if startStage == "" {
-		slog.Info("no entry point stage set, starting code-only scene")
-		gh.MainLoaded(host, stages.LoadResult{})
+		slog.Error("no entry point stage is set for the project")
+		host.Close()
 		return
 	}
 	stageData, err := host.AssetDatabase().Read(startStage)

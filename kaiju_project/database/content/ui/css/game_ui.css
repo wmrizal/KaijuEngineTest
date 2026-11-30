@@ -1,0 +1,74 @@
+body {
+	padding: 0;
+	margin: 0;
+}
+
+.screen-text {
+	position: absolute;
+	left: 0;
+	width: 100%;
+	color: white;
+	text-align: center;
+	z-index: 5;
+}
+
+#title {
+	top: calc(50% - 60px);
+	height: 40px;
+	font-size: 26px;
+}
+
+#prompt {
+	top: 50%;
+	height: 30px;
+	font-size: 18px;
+}
+
+#hint {
+	left: 20px;
+	bottom: 16px;
+	width: calc(100% - 40px);
+	height: 24px;
+	font-size: 16px;
+	text-align: left;
+}
+
+#stamina-back {
+	position: absolute;
+	left: 20px;
+	bottom: 56px;
+	width: 200px;
+	height: 14px;
+	background-color: #1e1e28;
+	z-index: 5;
+}
+
+#stamina-fill {
+	position: absolute;
+	left: 20px;
+	bottom: 56px;
+	width: 200px;
+	height: 14px;
+	background-color: #50c85a;
+	z-index: 6;
+}
+
+#bubble {
+	position: absolute;
+	width: 140px;
+	height: 32px;
+	color: white;
+	font-size: 18px;
+	text-align: center;
+	background-color: #14141e;
+	border-radius: 8px;
+	z-index: 6;
+}
+
+#bubble-tail {
+	position: absolute;
+	width: 8px;
+	height: 8px;
+	background-color: #14141e;
+	z-index: 5;
+}
