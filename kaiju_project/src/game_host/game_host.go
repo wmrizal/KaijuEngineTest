@@ -49,6 +49,8 @@ type GameHost struct {
 	host *engine.Host
 
 	player        world.Player
+	camYaw        float64 // degrees, direction the camera looks along the ground
+	camPitch      float64 // degrees the camera is raised above the player
 	npc           world.NPC
 	screen        screen
 	mapEntity     *engine.Entity
@@ -71,7 +73,7 @@ type GameHost struct {
 }
 
 func NewGameHost(host *engine.Host) *GameHost {
-	return &GameHost{host: host, player: world.NewPlayer(), npc: world.NewNPC()}
+	return &GameHost{host: host, player: world.NewPlayer(), npc: world.NewNPC(), camYaw: camStartYaw, camPitch: camStartPitch}
 }
 
 // MainLoaded is called once the entry stage has been loaded. Each map lives in
@@ -260,11 +262,34 @@ func (g *GameHost) setScreen(s screen) {
 		g.setText("KaijuEngine", "Press any key to start", "")
 	case screenPlaying:
 		g.dialogueTimer = dialogueDuration
-		g.setText("", "", "WASD: move    SHIFT: run    SPACE: end    ESC: exit")
+		g.setText("", "", "WASD: move    MOUSE: look    SHIFT: run    SPACE: end    ESC: exit")
+		g.lockMouse()
 	case screenEnd:
+		g.host.Window.UnlockCursor()
+		g.host.Window.ShowCursor()
 		g.setText("Game Over", "Thanks for playing!", "")
 	}
 	g.setWorldVisible(s == screenPlaying)
+}
+
+// lockMouse hides the cursor and pins it to the window center so mouse
+// movement can be read as a delta every frame.
+func (g *GameHost) lockMouse() {
+	w := g.host.Window
+	w.HideCursor()
+	w.LockCursor(w.Width()/2, w.Height()/2)
+}
+
+// updateMouseLook turns the camera by the mouse movement since last frame.
+func (g *GameHost) updateMouseLook() {
+	w := g.host.Window
+	cx, cy := float32(w.Width()/2), float32(w.Height()/2)
+	m := &w.Mouse
+	dx, dy := float64(m.SX-cx), float64(m.SY-cy)
+	// Recentering makes identical consecutive deltas register as movement.
+	m.SetPosition(cx, cy, float32(w.Width()), float32(w.Height()))
+	g.camYaw -= dx * camMouseSens
+	g.camPitch = math.Max(camMinPitch, math.Min(camMaxPitch, g.camPitch+dy*camMouseSens))
 }
 
 func (g *GameHost) setText(title, prompt, hint string) {
@@ -360,7 +385,12 @@ func (g *GameHost) update(deltaTime float64) {
 
 	ix := g.axis(hid.KeyboardKeyA, hid.KeyboardKeyD)
 	iy := g.axis(hid.KeyboardKeyW, hid.KeyboardKeyS)
-	if g.player.StepRun(ix, iy, deltaTime, kb.HasShift() || kb.KeyDown(hid.KeyboardKeyLeftShift), &g.npc) {
+	g.updateMouseLook()
+	// Camera-relative movement: W goes where the camera looks.
+	yaw := g.camYaw * math.Pi / 180
+	fx, fz := math.Sin(yaw), math.Cos(yaw)
+	wx, wz := fx*-iy+(-fz)*ix, fz*-iy+fx*ix
+	if g.player.StepRunWorld(wx, wz, deltaTime, kb.HasShift() || kb.KeyDown(hid.KeyboardKeyLeftShift), &g.npc) {
 		g.showMap(g.player.Map)
 	}
 	g.npc.Step(g.player, deltaTime)
@@ -390,7 +420,7 @@ func (g *GameHost) updateFootsteps(dt float64) {
 func (g *GameHost) applyPlayer() {
 	p := &g.player
 	g.playerRoot.Transform.SetPosition(matrix.NewVec3(matrix.Float(p.X), 0, matrix.Float(p.Y)))
-	g.model.Transform.SetRotation(matrix.NewVec3(0, matrix.Float(p.Facing.Yaw()), 0))
+	g.model.Transform.SetRotation(matrix.NewVec3(0, matrix.Float(p.Yaw), 0))
 
 	swing, bob := 0.0, 0.0
 	if p.Moving {
@@ -404,23 +434,28 @@ func (g *GameHost) applyPlayer() {
 	g.arms[1].Transform.SetRotation(matrix.NewVec3(matrix.Float(swing), 0, 0))
 }
 
-// updateCamera keeps the 30 degree isometric view. The wooden room stays
-// fixed, the open grass field follows the player.
+// Third-person chase camera tuning, in world units (1 unit = 1 tile).
+const (
+	camRadius     = 3.9  // distance from the look-at point
+	camLookAt     = 1.2  // height of the point the camera looks at
+	camMouseSens  = 0.15 // degrees per pixel of mouse movement
+	camMinPitch   = 5.0
+	camMaxPitch   = 60.0
+	camStartYaw   = -135.0
+	camStartPitch = 18.0
+)
+
+// updateCamera is a third-person chase camera that orbits the player. Yaw and
+// pitch are driven by the mouse in updateMouseLook.
 func (g *GameHost) updateCamera() {
 	cam, ok := g.host.Cameras.Primary.Camera.(*cameras.StandardCamera)
 	if !ok {
 		return
 	}
-	tx, tz := float64(world.FloorSize)/2, float64(world.FloorSize)/2
-	if g.player.Map == world.MapGrass {
-		tx, tz = g.player.X, g.player.Y
-	}
-	// The stage camera entity is placed at the room-centered view; its offset
-	// from the room center gives the follow offset.
-	pos := g.camEntity.Transform.WorldPosition()
-	horiz := float64(pos.X()) - float64(world.FloorSize)/2
-	height := float64(pos.Y())
+	yaw, pitch := g.camYaw*math.Pi/180, g.camPitch*math.Pi/180
+	flat := math.Cos(pitch) * camRadius
+	px, pz := g.player.X, g.player.Y
 	cam.SetPositionAndLookAt(
-		matrix.NewVec3(matrix.Float(tx+horiz), matrix.Float(height), matrix.Float(tz+horiz)),
-		matrix.NewVec3(matrix.Float(tx), 0.8, matrix.Float(tz)))
+		matrix.NewVec3(matrix.Float(px-math.Sin(yaw)*flat), matrix.Float(camLookAt+math.Sin(pitch)*camRadius), matrix.Float(pz-math.Cos(yaw)*flat)),
+		matrix.NewVec3(matrix.Float(px), camLookAt, matrix.Float(pz)))
 }

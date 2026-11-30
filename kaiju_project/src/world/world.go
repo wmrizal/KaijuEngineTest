@@ -85,6 +85,7 @@ type Player struct {
 	X, Y      float64
 	Map       MapID
 	Facing    Facing
+	Yaw       float64 // Y-rotation in degrees of the last movement direction
 	WalkPhase float64
 	Moving    bool
 	Running   bool
@@ -93,7 +94,7 @@ type Player struct {
 }
 
 func NewPlayer() Player {
-	return Player{X: FloorSize / 2, Y: FloorSize / 2, Stamina: MaxStamina}
+	return Player{X: FloorSize / 2, Y: FloorSize / 2, Stamina: MaxStamina, Yaw: FacingDown.Yaw()}
 }
 
 // updateStamina drains stamina while running and slowly recovers it otherwise.
@@ -134,12 +135,25 @@ func (p *Player) StepWithNPC(ix, iy, dt float64, npc *NPC) (mapChanged bool) {
 
 // StepRun is StepWithNPC with optional running, which consumes stamina.
 func (p *Player) StepRun(ix, iy, dt float64, run bool, npc *NPC) (mapChanged bool) {
-	p.updateStamina(run, ix != 0 || iy != 0, dt)
+	wx, wy := ScreenToWorld(ix, iy)
+	if f, ok := FacingFromInput(ix, iy); ok {
+		p.Facing = f
+	}
+	return p.StepRunWorld(wx, wy, dt, run, npc)
+}
+
+// StepRunWorld is StepRun with a movement direction given directly on the
+// world ground plane (x, z), so a rotating camera can drive the player.
+func (p *Player) StepRunWorld(wx, wy, dt float64, run bool, npc *NPC) (mapChanged bool) {
+	moving := wx != 0 || wy != 0
+	if l := math.Hypot(wx, wy); l > 0 {
+		wx, wy = wx/l, wy/l
+	}
+	p.updateStamina(run, moving, dt)
 	speed := MovementSpeed
 	if p.Running {
 		speed = RunSpeed
 	}
-	wx, wy := ScreenToWorld(ix, iy)
 	limit := p.Limit()
 	dx := math.Max(edgeMargin, math.Min(limit-edgeMargin, p.X+wx*speed*dt)) - p.X
 	dy := math.Max(edgeMargin, math.Min(limit-edgeMargin, p.Y+wy*speed*dt)) - p.Y
@@ -167,10 +181,10 @@ func (p *Player) StepRun(ix, iy, dt float64, run bool, npc *NPC) (mapChanged boo
 		*npc = NewNPC()
 	}
 
-	if f, ok := FacingFromInput(ix, iy); ok {
-		p.Facing = f
+	if moving {
+		p.Yaw = math.Atan2(wx, wy) * 180 / math.Pi
 	}
-	p.Moving = ix != 0 || iy != 0
+	p.Moving = moving
 	if p.Moving {
 		p.WalkPhase += dt * 12 * speed / MovementSpeed
 	} else {
