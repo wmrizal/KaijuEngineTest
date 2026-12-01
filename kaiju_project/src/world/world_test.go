@@ -65,10 +65,18 @@ func TestNPCFollowsPlayerAndStopsAtCollisionDistance(t *testing.T) {
 	if distance := math.Hypot(p.X-npc.X, p.Y-npc.Y); math.Abs(distance-CharacterDistance) > 1e-9 {
 		t.Fatalf("NPC should stop at collision distance, got %v", distance)
 	}
+	if npc.waitTimer < NPCWaitMin || npc.waitTimer > NPCWaitMax {
+		t.Fatalf("NPC wait timer should be between %v and %v seconds, got %v", NPCWaitMin, NPCWaitMax, npc.waitTimer)
+	}
 	p.X, p.Y = 4, 5
-	before := npc
+	beforeX, beforeY, beforeWait := npc.X, npc.Y, npc.waitTimer
+	npc.Step(p, 1)
+	if npc.X != beforeX || npc.Y != beforeY || npc.waitTimer >= beforeWait {
+		t.Fatalf("NPC should remain still while its wait timer counts down: %+v", npc)
+	}
+	npc.Step(p, npc.waitTimer)
 	npc.Step(p, 0.1)
-	if math.Hypot(p.X-npc.X, p.Y-npc.Y) >= math.Hypot(p.X-before.X, p.Y-before.Y) {
+	if math.Hypot(p.X-npc.X, p.Y-npc.Y) >= math.Hypot(p.X-beforeX, p.Y-beforeY) {
 		t.Fatalf("NPC did not follow player's new position: %+v", npc)
 	}
 }
@@ -79,6 +87,22 @@ func TestNPCDoesNotFollowPlayerToGrass(t *testing.T) {
 	npc.Step(Player{X: 10, Y: 10, Map: MapGrass}, 10)
 	if npc != before {
 		t.Fatalf("NPC moved while player was on grass: %+v", npc)
+	}
+}
+
+func TestNPCWalkAnimationStateTracksMovement(t *testing.T) {
+	npc := NewNPC()
+	p := Player{X: 7, Y: 3, Map: MapWood}
+	npc.Step(p, 0.1)
+	if !npc.Moving || npc.WalkPhase <= 0 {
+		t.Fatalf("NPC should advance its walk animation while moving: %+v", npc)
+	}
+
+	p.X = npc.X + CharacterDistance
+	p.Y = npc.Y
+	npc.Step(p, 0.1)
+	if npc.Moving || npc.WalkPhase != 0 {
+		t.Fatalf("NPC should reset its walk animation when stopped: %+v", npc)
 	}
 }
 

@@ -3,7 +3,10 @@
 // can be unit tested without CGO/Vulkan.
 package world
 
-import "math"
+import (
+	"math"
+	"math/rand"
+)
 
 const (
 	FloorSize         = 12 // wooden floor is FloorSize x FloorSize tiles
@@ -18,7 +21,11 @@ const (
 	StaminaMinToRun   = 15.0 // required to restart running after exhaustion
 	NPCSpeed          = 1.0  // tiles per second
 	NPCPushSpeed      = 0.75
+	NPCWaitMin        = 2.0 // minimum seconds to wait after reaching the player
+	NPCWaitMax        = 5.0 // maximum seconds to wait after reaching the player
 	CharacterDistance = 0.7
+	JumpSpeed         = 6.0  // initial upward speed, tiles per second
+	Gravity           = 18.0 // tiles per second squared
 	edgeMargin        = 0.3
 )
 
@@ -91,6 +98,31 @@ type Player struct {
 	Running   bool
 	Stamina   float64
 	exhausted bool
+	Height    float64 // vertical offset above the ground
+	VelY      float64
+}
+
+// Grounded reports whether the player is standing on the ground.
+func (p *Player) Grounded() bool { return p.Height <= 0 && p.VelY <= 0 }
+
+// Jump launches the player upward if standing on the ground.
+func (p *Player) Jump() {
+	if p.Grounded() {
+		p.VelY = JumpSpeed
+	}
+}
+
+// updateJump integrates vertical motion under gravity.
+func (p *Player) updateJump(dt float64) {
+	if p.Grounded() {
+		p.Height, p.VelY = 0, 0
+		return
+	}
+	p.VelY -= Gravity * dt
+	p.Height += p.VelY * dt
+	if p.Height <= 0 {
+		p.Height, p.VelY = 0, 0
+	}
 }
 
 func NewPlayer() Player {
@@ -150,6 +182,7 @@ func (p *Player) StepRunWorld(wx, wy, dt float64, run bool, npc *NPC) (mapChange
 		wx, wy = wx/l, wy/l
 	}
 	p.updateStamina(run, moving, dt)
+	p.updateJump(dt)
 	speed := MovementSpeed
 	if p.Running {
 		speed = RunSpeed
@@ -195,8 +228,11 @@ func (p *Player) StepRunWorld(wx, wy, dt float64, run bool, npc *NPC) (mapChange
 
 // NPC remains on the wooden map and follows the player without overlapping.
 type NPC struct {
-	X, Y float64
-	Yaw  float64
+	X, Y      float64
+	Yaw       float64
+	WalkPhase float64
+	Moving    bool
+	waitTimer float64
 }
 
 func NewNPC() NPC {
@@ -207,15 +243,38 @@ func (n *NPC) Step(p Player, dt float64) {
 	if p.Map != MapWood || dt <= 0 {
 		return
 	}
+	if n.waitTimer > 0 {
+		if dt < n.waitTimer {
+			n.waitTimer -= dt
+			n.Moving = false
+			n.WalkPhase = 0
+			return
+		}
+		dt -= n.waitTimer
+		n.waitTimer = 0
+	}
 	dx, dy := p.X-n.X, p.Y-n.Y
 	distance := math.Hypot(dx, dy)
-	if distance == 0 {
+	if distance <= CharacterDistance {
+		n.waitTimer = NPCWaitMin + rand.Float64()*(NPCWaitMax-NPCWaitMin)
+		n.Moving = false
+		n.WalkPhase = 0
 		return
 	}
 	n.Yaw = math.Atan2(dx, dy) * 180 / math.Pi
-	move := math.Min(NPCSpeed*dt, math.Max(0, distance-CharacterDistance))
+	distanceToStop := math.Max(0, distance-CharacterDistance)
+	move := math.Min(NPCSpeed*dt, distanceToStop)
 	n.X += dx / distance * move
 	n.Y += dy / distance * move
+	n.Moving = move > 0
+	if n.Moving {
+		n.WalkPhase += dt * 12 * NPCSpeed / MovementSpeed
+	} else {
+		n.WalkPhase = 0
+	}
+	if move >= distanceToStop {
+		n.waitTimer = NPCWaitMin + rand.Float64()*(NPCWaitMax-NPCWaitMin)
+	}
 }
 
 // npcCollisionFraction sweeps the player against the NPC to prevent tunneling.

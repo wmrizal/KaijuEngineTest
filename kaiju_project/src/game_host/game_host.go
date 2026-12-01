@@ -62,6 +62,8 @@ type GameHost struct {
 	npcModel      *engine.Entity
 	camEntity     *engine.Entity
 	legs, arms    [2]*engine.Entity
+	npcLegs       [2]*engine.Entity
+	npcArms       [2]*engine.Entity
 	stepTimer     float64
 	dialogueTimer float64
 
@@ -132,14 +134,30 @@ func (g *GameHost) bindStage(res stages.LoadResult) error {
 		{&g.camEntity, "Camera"},
 	}
 	if m == world.MapWood {
-		targets = append(targets, target{&g.npcRoot, "NPC"}, target{&g.npcModel, "NPC Model"})
+		targets = append(targets,
+			target{&g.npcRoot, "NPC"},
+			target{&g.npcModel, "NPC Model"},
+			target{&g.npcLegs[0], "NPC Leg L"},
+			target{&g.npcLegs[1], "NPC Leg R"},
+			target{&g.npcArms[0], "NPC Arm L"},
+			target{&g.npcArms[1], "NPC Arm R"},
+		)
 	} else {
 		g.npcRoot, g.npcModel = nil, nil
+		g.npcLegs, g.npcArms = [2]*engine.Entity{}, [2]*engine.Entity{}
 	}
 	var err error
 	for _, t := range targets {
 		if *t.dst, err = findEntity(res, t.name); err != nil {
 			return err
+		}
+	}
+	if m == world.MapWood {
+		for i, limb := range g.npcLegs {
+			g.npcLegs[i] = g.addNPCPivot(limb, "NPC Leg Pivot")
+		}
+		for i, limb := range g.npcArms {
+			g.npcArms[i] = g.addNPCPivot(limb, "NPC Arm Pivot")
 		}
 	}
 	mirrorActiveState(res)
@@ -200,6 +218,31 @@ func (g *GameHost) applyNPC() {
 	}
 	g.npcRoot.Transform.SetLocalPosition(matrix.NewVec3(matrix.Float(g.npc.X), 0, matrix.Float(g.npc.Y)))
 	g.npcModel.Transform.SetRotation(matrix.NewVec3(0, matrix.Float(g.npc.Yaw), 0))
+	applyWalkAnimation(g.npcModel, g.npcLegs, g.npcArms, g.npc.Moving, g.npc.WalkPhase)
+}
+
+func (g *GameHost) addNPCPivot(limb *engine.Entity, name string) *engine.Entity {
+	pivot := engine.NewEntity(g.host.WorkGroup())
+	pivot.SetName(name)
+	pivot.SetParent(g.npcModel)
+	position := limb.Transform.WorldPosition()
+	position.SetY(position.Y() + limb.Transform.Scale().Y()/2)
+	pivot.Transform.SetWorldPosition(position)
+	limb.SetParent(pivot)
+	return pivot
+}
+
+func applyWalkAnimation(model *engine.Entity, legs, arms [2]*engine.Entity, moving bool, phase float64) {
+	swing, bob := 0.0, 0.0
+	if moving {
+		swing = math.Sin(phase) * 35
+		bob = math.Abs(math.Cos(phase)) * 2
+	}
+	model.Transform.SetLocalPosition(matrix.NewVec3(0, u(bob), 0))
+	legs[0].Transform.SetRotation(matrix.NewVec3(matrix.Float(swing), 0, 0))
+	legs[1].Transform.SetRotation(matrix.NewVec3(matrix.Float(-swing), 0, 0))
+	arms[0].Transform.SetRotation(matrix.NewVec3(matrix.Float(-swing), 0, 0))
+	arms[1].Transform.SetRotation(matrix.NewVec3(matrix.Float(swing), 0, 0))
 }
 
 func (g *GameHost) setupUI() error {
@@ -378,8 +421,7 @@ func (g *GameHost) update(deltaTime float64) {
 		return
 	}
 	if kb.KeyDown(hid.KeyboardKeySpace) {
-		g.setScreen(screenEnd)
-		return
+		g.player.Jump()
 	}
 	g.dialogueTimer = math.Max(0, g.dialogueTimer-deltaTime)
 
@@ -401,7 +443,7 @@ func (g *GameHost) update(deltaTime float64) {
 }
 
 func (g *GameHost) updateFootsteps(dt float64) {
-	if !g.player.Moving {
+	if !g.player.Moving || !g.player.Grounded() {
 		g.stepTimer = 0
 		return
 	}
@@ -419,27 +461,17 @@ func (g *GameHost) updateFootsteps(dt float64) {
 
 func (g *GameHost) applyPlayer() {
 	p := &g.player
-	g.playerRoot.Transform.SetPosition(matrix.NewVec3(matrix.Float(p.X), 0, matrix.Float(p.Y)))
+	g.playerRoot.Transform.SetPosition(matrix.NewVec3(matrix.Float(p.X), matrix.Float(p.Height), matrix.Float(p.Y)))
 	g.model.Transform.SetRotation(matrix.NewVec3(0, matrix.Float(p.Yaw), 0))
-
-	swing, bob := 0.0, 0.0
-	if p.Moving {
-		swing = math.Sin(p.WalkPhase) * 35
-		bob = math.Abs(math.Cos(p.WalkPhase)) * 2
-	}
-	g.model.Transform.SetLocalPosition(matrix.NewVec3(0, u(bob), 0))
-	g.legs[0].Transform.SetRotation(matrix.NewVec3(matrix.Float(swing), 0, 0))
-	g.legs[1].Transform.SetRotation(matrix.NewVec3(matrix.Float(-swing), 0, 0))
-	g.arms[0].Transform.SetRotation(matrix.NewVec3(matrix.Float(-swing), 0, 0))
-	g.arms[1].Transform.SetRotation(matrix.NewVec3(matrix.Float(swing), 0, 0))
+	applyWalkAnimation(g.model, g.legs, g.arms, p.Moving, p.WalkPhase)
 }
 
 // Third-person chase camera tuning, in world units (1 unit = 1 tile).
 const (
-	camRadius     = 3.9  // distance from the look-at point
-	camLookAt     = 1.2  // height of the point the camera looks at
-	camMouseSens  = 0.15 // degrees per pixel of mouse movement
-	camMinPitch   = 5.0
+	camRadius     = 3.9   // distance from the look-at point
+	camLookAt     = 1.2   // height of the point the camera looks at
+	camMouseSens  = 0.15  // degrees per pixel of mouse movement
+	camMinPitch   = -15.0 // negative pitch puts the camera below head height, looking up
 	camMaxPitch   = 60.0
 	camStartYaw   = -135.0
 	camStartPitch = 18.0
