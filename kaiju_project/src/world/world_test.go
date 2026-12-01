@@ -16,7 +16,7 @@ func TestScreenRightMovesAlongIsometricAxes(t *testing.T) {
 }
 
 func TestWoodDoorLeadsToGrassAndBack(t *testing.T) {
-	p := Player{X: FloorSize - 0.4, Y: 6, Map: MapWood}
+	p := Player{Human: Human{X: FloorSize - 0.4, Y: 6}, Map: MapWood}
 	if !p.Step(0, 0, 0.016) || p.Map != MapGrass || p.X != 1.0 {
 		t.Fatalf("expected transition to grass, got %+v", p)
 	}
@@ -27,14 +27,14 @@ func TestWoodDoorLeadsToGrassAndBack(t *testing.T) {
 }
 
 func TestNoTransitionOutsideDoorSpan(t *testing.T) {
-	p := Player{X: FloorSize - 0.4, Y: 2, Map: MapWood}
+	p := Player{Human: Human{X: FloorSize - 0.4, Y: 2}, Map: MapWood}
 	if p.Step(0, 0, 0.016) || p.Map != MapWood {
 		t.Fatalf("unexpected transition: %+v", p)
 	}
 }
 
 func TestClampsToMap(t *testing.T) {
-	p := Player{X: 1, Y: 1, Map: MapWood}
+	p := Player{Human: Human{X: 1, Y: 1}, Map: MapWood}
 	p.Step(-1, 0, 10)
 	if p.X < 0.3 || p.Y < 0.3 {
 		t.Fatalf("left the map: %+v", p)
@@ -55,8 +55,8 @@ func TestFacingYawPointsAlongWorldDirection(t *testing.T) {
 }
 
 func TestNPCFollowsPlayerAndStopsAtCollisionDistance(t *testing.T) {
-	npc := NPC{X: 3, Y: 3}
-	p := Player{X: 7, Y: 3, Map: MapWood}
+	npc := NPC{Human: Human{X: 3, Y: 3}}
+	p := Player{Human: Human{X: 7, Y: 3}, Map: MapWood}
 	npc.Step(p, 1)
 	if math.Abs(npc.X-4) > 1e-9 || npc.Y != 3 {
 		t.Fatalf("NPC should move one tile toward player: %+v", npc)
@@ -84,7 +84,7 @@ func TestNPCFollowsPlayerAndStopsAtCollisionDistance(t *testing.T) {
 func TestNPCDoesNotFollowPlayerToGrass(t *testing.T) {
 	npc := NewNPC()
 	before := npc
-	npc.Step(Player{X: 10, Y: 10, Map: MapGrass}, 10)
+	npc.Step(Player{Human: Human{X: 10, Y: 10}, Map: MapGrass}, 10)
 	if npc != before {
 		t.Fatalf("NPC moved while player was on grass: %+v", npc)
 	}
@@ -92,7 +92,7 @@ func TestNPCDoesNotFollowPlayerToGrass(t *testing.T) {
 
 func TestNPCWalkAnimationStateTracksMovement(t *testing.T) {
 	npc := NewNPC()
-	p := Player{X: 7, Y: 3, Map: MapWood}
+	p := Player{Human: Human{X: 7, Y: 3}, Map: MapWood}
 	npc.Step(p, 0.1)
 	if !npc.Moving || npc.WalkPhase <= 0 {
 		t.Fatalf("NPC should advance its walk animation while moving: %+v", npc)
@@ -107,8 +107,8 @@ func TestNPCWalkAnimationStateTracksMovement(t *testing.T) {
 }
 
 func TestPlayerCannotPassThroughNPC(t *testing.T) {
-	npc := NPC{X: 5, Y: 3}
-	p := Player{X: 2, Y: 3, Map: MapWood}
+	npc := NPC{Human: Human{X: 5, Y: 3}}
+	p := Player{Human: Human{X: 2, Y: 3}, Map: MapWood}
 	p.StepWithNPC(1, 1, 2, &npc)
 	if math.Abs(p.X-(npc.X-CharacterDistance)) > 1e-9 || p.Y != npc.Y {
 		t.Fatalf("player passed through NPC: %+v", p)
@@ -132,8 +132,8 @@ func TestPlayerCannotPassThroughNPC(t *testing.T) {
 }
 
 func TestDiagonalPushMaintainsSeparation(t *testing.T) {
-	npc := NPC{X: 5, Y: 5}
-	p := Player{X: 5 - CharacterDistance, Y: 5, Map: MapWood}
+	npc := NPC{Human: Human{X: 5, Y: 5}}
+	p := Player{Human: Human{X: 5 - CharacterDistance, Y: 5}, Map: MapWood}
 	p.StepWithNPC(0, 1, 0.5, &npc)
 	if math.Abs(math.Hypot(p.X-npc.X, p.Y-npc.Y)-CharacterDistance) > 1e-9 ||
 		math.Abs(math.Hypot(npc.X-5, npc.Y-5)-NPCPushSpeed*0.5) > 1e-9 {
@@ -142,8 +142,8 @@ func TestDiagonalPushMaintainsSeparation(t *testing.T) {
 }
 
 func TestPlayerPushesNPCSlowlyAndStopsAtMapEdge(t *testing.T) {
-	npc := NPC{X: 5, Y: 3}
-	p := Player{X: 5 - CharacterDistance, Y: 3, Map: MapWood}
+	npc := NPC{Human: Human{X: 5, Y: 3}}
+	p := Player{Human: Human{X: 5 - CharacterDistance, Y: 3}, Map: MapWood}
 	p.StepWithNPC(1, 1, 0.5, &npc)
 	if math.Abs(npc.X-(5+NPCPushSpeed*0.5)) > 1e-9 ||
 		math.Abs(p.X-(npc.X-CharacterDistance)) > 1e-9 {
@@ -159,8 +159,8 @@ func TestPlayerPushesNPCSlowlyAndStopsAtMapEdge(t *testing.T) {
 }
 
 func TestNPCDoesNotBlockPlayerOnGrass(t *testing.T) {
-	npc := NPC{X: 5, Y: 3}
-	p := Player{X: 2, Y: 3, Map: MapGrass}
+	npc := NPC{Human: Human{X: 5, Y: 3}}
+	p := Player{Human: Human{X: 2, Y: 3}, Map: MapGrass}
 	p.StepWithNPC(1, 1, 2, &npc)
 	if p.X != 10 {
 		t.Fatalf("NPC blocked player on another map: %+v", p)
@@ -168,8 +168,8 @@ func TestNPCDoesNotBlockPlayerOnGrass(t *testing.T) {
 }
 
 func TestReturningToWoodDoesNotOverlapNPC(t *testing.T) {
-	npc := NPC{X: FloorSize - 1, Y: 6}
-	p := Player{X: 0.4, Y: 6, Map: MapGrass}
+	npc := NPC{Human: Human{X: FloorSize - 1, Y: 6}}
+	p := Player{Human: Human{X: 0.4, Y: 6}, Map: MapGrass}
 	if !p.StepWithNPC(0, 0, 0.016, &npc) || p.Map != MapWood {
 		t.Fatalf("expected transition to wood: %+v", p)
 	}

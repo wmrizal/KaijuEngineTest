@@ -87,14 +87,28 @@ func ScreenToWorld(ix, iy float64) (wx, wy float64) {
 	return
 }
 
-// Player is the walking character.
-type Player struct {
+// Human contains the shared movement and animation state for humanoid characters.
+type Human struct {
 	X, Y      float64
-	Map       MapID
-	Facing    Facing
 	Yaw       float64 // Y-rotation in degrees of the last movement direction
 	WalkPhase float64
 	Moving    bool
+}
+
+func (h *Human) updateWalkAnimation(moving bool, dt, speed float64) {
+	h.Moving = moving
+	if moving {
+		h.WalkPhase += dt * 12 * speed / MovementSpeed
+	} else {
+		h.WalkPhase = 0
+	}
+}
+
+// Player is the walking character.
+type Player struct {
+	Human
+	Map       MapID
+	Facing    Facing
 	Running   bool
 	Stamina   float64
 	exhausted bool
@@ -126,7 +140,10 @@ func (p *Player) updateJump(dt float64) {
 }
 
 func NewPlayer() Player {
-	return Player{X: FloorSize / 2, Y: FloorSize / 2, Stamina: MaxStamina, Yaw: FacingDown.Yaw()}
+	return Player{
+		Human:   Human{X: FloorSize / 2, Y: FloorSize / 2, Yaw: FacingDown.Yaw()},
+		Stamina: MaxStamina,
+	}
 }
 
 // updateStamina drains stamina while running and slowly recovers it otherwise.
@@ -217,26 +234,18 @@ func (p *Player) StepRunWorld(wx, wy, dt float64, run bool, npc *NPC) (mapChange
 	if moving {
 		p.Yaw = math.Atan2(wx, wy) * 180 / math.Pi
 	}
-	p.Moving = moving
-	if p.Moving {
-		p.WalkPhase += dt * 12 * speed / MovementSpeed
-	} else {
-		p.WalkPhase = 0
-	}
+	p.updateWalkAnimation(moving, dt, speed)
 	return mapChanged
 }
 
 // NPC remains on the wooden map and follows the player without overlapping.
 type NPC struct {
-	X, Y      float64
-	Yaw       float64
-	WalkPhase float64
-	Moving    bool
+	Human
 	waitTimer float64
 }
 
 func NewNPC() NPC {
-	return NPC{X: 3, Y: 3}
+	return NPC{Human: Human{X: 3, Y: 3}}
 }
 
 func (n *NPC) Step(p Player, dt float64) {
@@ -246,8 +255,7 @@ func (n *NPC) Step(p Player, dt float64) {
 	if n.waitTimer > 0 {
 		if dt < n.waitTimer {
 			n.waitTimer -= dt
-			n.Moving = false
-			n.WalkPhase = 0
+			n.updateWalkAnimation(false, dt, NPCSpeed)
 			return
 		}
 		dt -= n.waitTimer
@@ -257,8 +265,7 @@ func (n *NPC) Step(p Player, dt float64) {
 	distance := math.Hypot(dx, dy)
 	if distance <= CharacterDistance {
 		n.waitTimer = NPCWaitMin + rand.Float64()*(NPCWaitMax-NPCWaitMin)
-		n.Moving = false
-		n.WalkPhase = 0
+		n.updateWalkAnimation(false, dt, NPCSpeed)
 		return
 	}
 	n.Yaw = math.Atan2(dx, dy) * 180 / math.Pi
@@ -266,12 +273,7 @@ func (n *NPC) Step(p Player, dt float64) {
 	move := math.Min(NPCSpeed*dt, distanceToStop)
 	n.X += dx / distance * move
 	n.Y += dy / distance * move
-	n.Moving = move > 0
-	if n.Moving {
-		n.WalkPhase += dt * 12 * NPCSpeed / MovementSpeed
-	} else {
-		n.WalkPhase = 0
-	}
+	n.updateWalkAnimation(move > 0, dt, NPCSpeed)
 	if move >= distanceToStop {
 		n.waitTimer = NPCWaitMin + rand.Float64()*(NPCWaitMax-NPCWaitMin)
 	}

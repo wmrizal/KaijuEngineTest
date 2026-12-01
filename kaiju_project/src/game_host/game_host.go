@@ -115,7 +115,7 @@ func u(px float64) matrix.Float { return matrix.Float(px * pxToUnit) }
 // map the stage holds is detected from its map entity.
 func (g *GameHost) bindStage(res stages.LoadResult) error {
 	m := world.MapWood
-	mapName := "Wood Map"
+	mapName := "Home"
 	if _, err := findEntity(res, mapName); err != nil {
 		m, mapName = world.MapGrass, "Grass Map"
 	}
@@ -218,7 +218,7 @@ func (g *GameHost) applyNPC() {
 	}
 	g.npcRoot.Transform.SetLocalPosition(matrix.NewVec3(matrix.Float(g.npc.X), 0, matrix.Float(g.npc.Y)))
 	g.npcModel.Transform.SetRotation(matrix.NewVec3(0, matrix.Float(g.npc.Yaw), 0))
-	applyWalkAnimation(g.npcModel, g.npcLegs, g.npcArms, g.npc.Moving, g.npc.WalkPhase)
+	applyWalkAnimation(g.npcModel, g.npcLegs, g.npcArms, g.npc.Human)
 }
 
 func (g *GameHost) addNPCPivot(limb *engine.Entity, name string) *engine.Entity {
@@ -232,11 +232,11 @@ func (g *GameHost) addNPCPivot(limb *engine.Entity, name string) *engine.Entity 
 	return pivot
 }
 
-func applyWalkAnimation(model *engine.Entity, legs, arms [2]*engine.Entity, moving bool, phase float64) {
+func applyWalkAnimation(model *engine.Entity, legs, arms [2]*engine.Entity, human world.Human) {
 	swing, bob := 0.0, 0.0
-	if moving {
-		swing = math.Sin(phase) * 35
-		bob = math.Abs(math.Cos(phase)) * 2
+	if human.Moving {
+		swing = math.Sin(human.WalkPhase) * 35
+		bob = math.Abs(math.Cos(human.WalkPhase)) * 2
 	}
 	model.Transform.SetLocalPosition(matrix.NewVec3(0, u(bob), 0))
 	legs[0].Transform.SetRotation(matrix.NewVec3(matrix.Float(swing), 0, 0))
@@ -463,7 +463,7 @@ func (g *GameHost) applyPlayer() {
 	p := &g.player
 	g.playerRoot.Transform.SetPosition(matrix.NewVec3(matrix.Float(p.X), matrix.Float(p.Height), matrix.Float(p.Y)))
 	g.model.Transform.SetRotation(matrix.NewVec3(0, matrix.Float(p.Yaw), 0))
-	applyWalkAnimation(g.model, g.legs, g.arms, p.Moving, p.WalkPhase)
+	applyWalkAnimation(g.model, g.legs, g.arms, p.Human)
 }
 
 // Third-person chase camera tuning, in world units (1 unit = 1 tile).
